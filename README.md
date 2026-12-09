@@ -6,6 +6,7 @@
 - 🗿 I'm a programmer passionate about building impactful solutions
 - ➡️ Currently employed and working at IBM (International Business Machines Corporation)
 - 😊 Pronouns: He/Him
+- 🥰 She calls me Tom!
 - 🌱 Currently mastering AI
 - 💻 Diving deep into Data Structures & Algorithms
 - 🚀 Looking to collaborate on web development projects
