@@ -1,0 +1,19 @@
+<svg width="450" height="190" viewBox="0 0 450 190" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <style>
+    .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
+    .label { font: 500 14px 'Segoe UI', Ubuntu, Sans-Serif; fill: #c9d1d9; }
+    .value { font: 700 14px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
+  </style>
+  <rect x="0.5" y="0.5" width="449" height="189" rx="8" fill="#0d1117" stroke="#30363d" />
+  <text x="25" y="38" class="title">Harshit Sharma's GitHub Stats</text>
+  <g transform="translate(25, 72)">
+    <text x="0" y="0" class="label">Total Stars:</text>
+    <text x="200" y="0" class="value">9</text>
+    <text x="0" y="28" class="label">Total Commits:</text>
+    <text x="200" y="28" class="value">67</text>
+    <text x="0" y="56" class="label">Pull Requests:</text>
+    <text x="200" y="56" class="value">15</text>
+    <text x="0" y="84" class="label">Issues:</text>
+    <text x="200" y="84" class="value">0</text>
+  </g>
+</svg>
