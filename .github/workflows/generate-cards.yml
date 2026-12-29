@@ -24,7 +24,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: hsahrasrhmiat
-        run: npx -y tsx scripts/generate.ts
+        run: npx -y tsx .github/scripts/generate.ts
 
       - name: Commit updated SVGs
         run: |
