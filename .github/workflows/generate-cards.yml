@@ -3,7 +3,11 @@ name: Update GitHub Cards
 on:
   schedule:
     - cron: '0 */6 * * *' # Runs every 6 hours
-  workflow_dispatch:      # Lets you trigger it manually
+  workflow_dispatch:
+
+  push:
+    branches:
+    - master
 
 permissions:
   contents: write
