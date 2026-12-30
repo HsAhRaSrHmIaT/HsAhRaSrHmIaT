@@ -106,11 +106,15 @@ async function fetchGitHubData() {
     .sort((a, b) => b.size - a.size)
     .slice(0, 6);
 
-  // Each point = total contributions (commits + PRs + issues + reviews) for that week
-  const weeklyPoints = user.contributionsCollection.contributionCalendar.weeks.map((week: any) => ({
-    date: week.firstDay as string,
-    count: week.contributionDays.reduce((s: number, d: any) => s + d.contributionCount, 0) as number,
-  }));
+  // Flatten all contribution days and take the last 30 days
+  const allDays = user.contributionsCollection.contributionCalendar.weeks.flatMap(
+    (week: any) =>
+      week.contributionDays.map((d: any) => ({
+        date: d.date as string,
+        count: d.contributionCount as number,
+      }))
+  );
+  const dailyPoints = allDays.slice(-30);
 
   return {
     name: user.name || user.login,
@@ -120,7 +124,7 @@ async function fetchGitHubData() {
     totalPRs: user.contributionsCollection.totalPullRequestContributions,
     totalIssues: user.contributionsCollection.totalIssueContributions,
     totalContributions: user.contributionsCollection.contributionCalendar.totalContributions,
-    weeklyPoints,
+    dailyPoints,
     topLanguages,
   };
 }
@@ -286,7 +290,8 @@ function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
-  const points = data.weeklyPoints;
+  const points = data.dailyPoints;
+  const totalInRange = points.reduce((s: number, p: { count: number }) => s + p.count, 0);
   const rawMax = Math.max(...points.map((p: { count: number }) => p.count), 4);
   const yMax = Math.ceil(rawMax / 4) * 4;
 
@@ -304,30 +309,27 @@ function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
     );
   }
 
-  // Vertical month gridlines & X-axis labels (with min 38px gap to prevent "Dedan" overlap)
+  // Vertical gridlines & X-axis date labels (spaced every 5 days + last day)
   const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const vGridLines: string[] = [];
   const xLabels: string[] = [];
-  let lastMonth = -1;
-  let lastLabelX = -100;
+  const step = Math.max(1, Math.floor(points.length / 6));
 
   points.forEach((p: { date: string }, i: number) => {
-    const d = new Date(p.date + 'T00:00:00Z');
-    const m = d.getUTCMonth();
-    const x = toX(i);
+    const isTick = i % step === 0 || i === points.length - 1;
+    // Avoid crowding the final label against the previous tick
+    if (isTick && !(i !== points.length - 1 && points.length - 1 - i < Math.ceil(step / 2))) {
+      const d = new Date(p.date + 'T00:00:00Z');
+      const label = `${monthNames[d.getUTCMonth()]} ${d.getUTCDate()}`;
+      const x = toX(i);
 
-    if (m !== lastMonth) {
-      lastMonth = m;
-      if (x - lastLabelX >= 38 && i < points.length - 1) {
-        lastLabelX = x;
-        vGridLines.push(
-          `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${padTop + plotH}" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3" />`
-        );
-        xLabels.push(
-          `<line x1="${x.toFixed(1)}" y1="${padTop + plotH}" x2="${x.toFixed(1)}" y2="${padTop + plotH + 5}" stroke="#30363d" />`,
-          `<text x="${x.toFixed(1)}" y="${padTop + plotH + 18}" text-anchor="middle" class="axis">${monthNames[m]}</text>`
-        );
-      }
+      vGridLines.push(
+        `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${padTop + plotH}" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3" />`
+      );
+      xLabels.push(
+        `<line x1="${x.toFixed(1)}" y1="${padTop + plotH}" x2="${x.toFixed(1)}" y2="${padTop + plotH + 5}" stroke="#30363d" />`,
+        `<text x="${x.toFixed(1)}" y="${padTop + plotH + 18}" text-anchor="middle" class="axis">${label}</text>`
+      );
     }
   });
 
@@ -345,7 +347,7 @@ function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
     `L ${coords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
 
   const dots = coords
-    .map((c: { x: number; y: number }) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.8" fill="#58a6ff" stroke="#0d1117" stroke-width="1" />`)
+    .map((c: { x: number; y: number }) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="3" fill="#58a6ff" stroke="#0d1117" stroke-width="1" />`)
     .join('\n  ');
 
   return `
@@ -364,7 +366,7 @@ function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
   </style>
   <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#0d1117" stroke="#30363d" />
   <text x="25" y="32" class="title">${escapeXml(data.name)}'s Contribution Activity</text>
-  <text x="${width - 25}" y="32" text-anchor="end" class="sub">${data.totalContributions} weekly contributions (last 52 weeks)</text>
+  <text x="${width - 25}" y="32" text-anchor="end" class="sub">${totalInRange} contributions (last ${points.length} days)</text>
 
   <!-- Full XY Grid -->
   ${vGridLines.join('\n  ')}
@@ -376,7 +378,7 @@ function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
   ${xLabels.join('\n  ')}
 
   <!-- Y-Axis Label -->
-  <text x="16" y="${padTop + plotH / 2}" text-anchor="middle" class="axis-title" transform="rotate(-90 16 ${padTop + plotH / 2})">Contributions / Week</text>
+  <text x="16" y="${padTop + plotH / 2}" text-anchor="middle" class="axis-title" transform="rotate(-90 16 ${padTop + plotH / 2})">Contributions / Day</text>
 
   <!-- Area, Line & Points -->
   <path d="${areaPath}" fill="url(#area-grad)" />
