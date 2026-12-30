@@ -292,45 +292,37 @@ function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
 
   const points = data.dailyPoints;
   const totalInRange = points.reduce((s: number, p: { count: number }) => s + p.count, 0);
-  const rawMax = Math.max(...points.map((p: { count: number }) => p.count), 4);
-  const yMax = Math.ceil(rawMax / 4) * 4;
+  const rawMax = Math.max(...points.map((p: { count: number }) => p.count), 2);
+  const yMax = Math.ceil((rawMax + 1) / 2) * 2;
+  const yStep = yMax <= 16 ? 2 : Math.ceil(yMax / 8 / 2) * 2;
 
   const toX = (i: number) => padLeft + (i / Math.max(points.length - 1, 1)) * plotW;
   const toY = (val: number) => padTop + plotH - (val / yMax) * plotH;
 
-  // Horizontal gridlines & Y-axis labels
+  // Horizontal dotted gridlines & Y-axis labels (0, 2, 4, ...)
   const hGridLines: string[] = [];
-  for (let i = 0; i <= 4; i++) {
-    const val = (yMax / 4) * i;
+  for (let val = 0; val <= yMax; val += yStep) {
     const y = toY(val);
     hGridLines.push(
-      `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3" />`,
-      `<text x="${padLeft - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="axis">${Math.round(val)}</text>`
+      `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#21262d" stroke-width="1" stroke-dasharray="1.5,2.5" />`,
+      `<text x="${padLeft - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="axis">${val}</text>`
     );
   }
 
-  // Vertical gridlines & X-axis date labels (spaced every 5 days + last day)
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  // Vertical dotted gridlines & X-axis day numbers (every single day)
   const vGridLines: string[] = [];
   const xLabels: string[] = [];
-  const step = Math.max(1, Math.floor(points.length / 6));
-
   points.forEach((p: { date: string }, i: number) => {
-    const isTick = i % step === 0 || i === points.length - 1;
-    // Avoid crowding the final label against the previous tick
-    if (isTick && !(i !== points.length - 1 && points.length - 1 - i < Math.ceil(step / 2))) {
-      const d = new Date(p.date + 'T00:00:00Z');
-      const label = `${monthNames[d.getUTCMonth()]} ${d.getUTCDate()}`;
-      const x = toX(i);
+    const d = new Date(p.date + 'T00:00:00Z');
+    const dayNum = d.getUTCDate();
+    const x = toX(i);
 
-      vGridLines.push(
-        `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${padTop + plotH}" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3" />`
-      );
-      xLabels.push(
-        `<line x1="${x.toFixed(1)}" y1="${padTop + plotH}" x2="${x.toFixed(1)}" y2="${padTop + plotH + 5}" stroke="#30363d" />`,
-        `<text x="${x.toFixed(1)}" y="${padTop + plotH + 18}" text-anchor="middle" class="axis">${label}</text>`
-      );
-    }
+    vGridLines.push(
+      `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${padTop + plotH}" stroke="#21262d" stroke-width="1" stroke-dasharray="1.5,2.5" />`
+    );
+    xLabels.push(
+      `<text x="${x.toFixed(1)}" y="${padTop + plotH + 18}" text-anchor="middle" class="axis">${dayNum}</text>`
+    );
   });
 
   const coords = points.map((p: { count: number }, i: number) => ({
