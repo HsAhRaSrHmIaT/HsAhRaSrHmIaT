@@ -22,14 +22,14 @@
   <img src="https://github-readme-stats.vercel.app/api/top-langs?username=HsAhRaSrHmIaT&locale=en&hide_title=false&layout=compact&card_width=320&langs_count=5&theme=github_dark&bg_color=00000000&text_color=d1d9e0&hide_border=false&order=1" height="145" alt="languages graph"  />
 </div> -->
 ![GitHub Stats](./assets/stats.svg)
+![Github_Languages](./assets/languages.svg)
 
-![Contribution Graph](./assets/graph.svg)
-<div align="left">  
+<!-- <div align="left">  
   <img src="https://ghstats.dev/api/card?username=hsahrasrhmiat" alt="GitHub Stats Card" />
   <div>
     <img src="https://ghstats.dev/api/langs?username=hsahrasrhmiat&width=320" alt="Top Languages" />
   </div>
-</div>
+</div> -->
 
 ###
 
@@ -97,9 +97,10 @@
 
 ###
 
-<!-- ## 📈Activity Graph:
+## 📈Activity Graph:
 
-<img alt="Activity Graph" src="https://github-readme-activity-graph.vercel.app/graph?username=hsahrasrhmiat&bg_color=00000000&color=00c647&line=00c647&point=8bde9a&area=true&area_color=50c878&hide_border=true" /> -->
+![Contribution Graph](./assets/graph.svg)
+<!-- <img alt="Activity Graph" src="https://github-readme-activity-graph.vercel.app/graph?username=hsahrasrhmiat&bg_color=00000000&color=00c647&line=00c647&point=8bde9a&area=true&area_color=50c878&hide_border=true" /> -->
 
 ## 🐍Contributions:
 
