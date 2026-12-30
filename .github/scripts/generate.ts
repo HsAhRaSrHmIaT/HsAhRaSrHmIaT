@@ -102,10 +102,11 @@ async function fetchGitHubData() {
       size: info.size,
       percent: (info.size / totalBytes) * 100,
     }))
+    .filter((l) => l.percent >= 0.1) // Hide 0.0% entries like Dockerfile
     .sort((a, b) => b.size - a.size)
     .slice(0, 6);
 
-  // Flatten weekly data for the XY line chart (last 30 days or full 52 weeks grouped by week)
+  // Each point = total contributions (commits + PRs + issues + reviews) for that week
   const weeklyPoints = user.contributionsCollection.contributionCalendar.weeks.map((week: any) => ({
     date: week.firstDay as string,
     count: week.contributionDays.reduce((s: number, d: any) => s + d.contributionCount, 0) as number,
@@ -124,185 +125,12 @@ async function fetchGitHubData() {
   };
 }
 
-// function buildStatsSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
-//   return `
-// <svg width="450" height="190" viewBox="0 0 450 190" fill="none" xmlns="http://www.w3.org/2000/svg">
-//   <style>
-//     .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
-//     .label { font: 500 14px 'Segoe UI', Ubuntu, Sans-Serif; fill: #c9d1d9; }
-//     .value { font: 700 14px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
-//   </style>
-//   <rect x="0.5" y="0.5" width="449" height="189" rx="8" fill="#0d1117" stroke="#30363d" />
-//   <text x="25" y="38" class="title">${escapeXml(data.name)}'s GitHub Stats</text>
-//   <g transform="translate(25, 72)">
-//     <text x="0" y="0" class="label">Total Stars:</text>
-//     <text x="200" y="0" class="value">${data.totalStars}</text>
-//     <text x="0" y="28" class="label">Total Commits:</text>
-//     <text x="200" y="28" class="value">${data.totalCommits}</text>
-//     <text x="0" y="56" class="label">Pull Requests:</text>
-//     <text x="200" y="56" class="value">${data.totalPRs}</text>
-//     <text x="0" y="84" class="label">Issues:</text>
-//     <text x="200" y="84" class="value">${data.totalIssues}</text>
-//   </g>
-// </svg>`.trim();
-// }
-
-function buildLanguagesSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
-  const width = 450;
-  const paddingX = 25;
-  const barWidth = width - paddingX * 2;
-  const barY = 58;
-  const barHeight = 10;
-
-  // Stacked horizontal progress bar
-  let currentX = paddingX;
-  const barSegments: string[] = [];
-  data.topLanguages.forEach((lang) => {
-    const segWidth = Math.max((lang.percent / 100) * barWidth, 2);
-    barSegments.push(
-      `<rect x="${currentX.toFixed(1)}" y="${barY}" width="${segWidth.toFixed(1)}" height="${barHeight}" fill="${lang.color}" />`
-    );
-    currentX += segWidth;
-  });
-
-  // 2-column legend
-  const legendItems = data.topLanguages.map((lang, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const x = paddingX + col * 205;
-    const y = 96 + row * 28;
-    return `
-      <circle cx="${x + 5}" cy="${y - 4}" r="5" fill="${lang.color}" />
-      <text x="${x + 18}" y="${y}" class="lang">${escapeXml(lang.name)} <tspan class="pct">${lang.percent.toFixed(1)}%</tspan></text>
-    `;
-  });
-
-  const rows = Math.ceil(data.topLanguages.length / 2);
-  const height = 96 + rows * 28 + 16;
-
-  return `
-<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <clipPath id="bar-clip">
-      <rect x="${paddingX}" y="${barY}" width="${barWidth}" height="${barHeight}" rx="5" />
-    </clipPath>
-  </defs>
-  <style>
-    .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
-    .lang { font: 500 13px 'Segoe UI', Ubuntu, Sans-Serif; fill: #c9d1d9; }
-    .pct { font: 400 12px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; }
-  </style>
-  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#0d1117" stroke="#30363d" />
-  <text x="${paddingX}" y="38" class="title">Top Languages</text>
-  <g clip-path="url(#bar-clip)">
-    ${barSegments.join('\n    ')}
-  </g>
-  ${legendItems.join('\n  ')}
-</svg>`.trim();
-}
-
-function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
-  const width = 820;
-  const height = 280;
-  const padLeft = 55;
-  const padRight = 30;
-  const padTop = 60;
-  const padBottom = 45;
-
-  const plotW = width - padLeft - padRight;
-  const plotH = height - padTop - padBottom;
-
-  const points = data.weeklyPoints;
-  const rawMax = Math.max(...points.map((p: { count: number }) => p.count), 4);
-  const yMax = Math.ceil(rawMax / 4) * 4; // Clean multiple of 4 for Y-axis ticks
-
-  const toX = (i: number) => padLeft + (i / Math.max(points.length - 1, 1)) * plotW;
-  const toY = (val: number) => padTop + plotH - (val / yMax) * plotH;
-
-  // Horizontal gridlines & Y-axis labels (5 steps: 0% to 100%)
-  const gridLines: string[] = [];
-  for (let i = 0; i <= 4; i++) {
-    const val = (yMax / 4) * i;
-    const y = toY(val);
-    gridLines.push(
-      `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#21262d" stroke-dasharray="3,3" />`,
-      `<text x="${padLeft - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="axis">${Math.round(val)}</text>`
-    );
-  }
-
-  // X-axis month labels
-  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const xLabels: string[] = [];
-  let lastMonth = -1;
-  points.forEach((p: { date: string }, i: number) => {
-    const d = new Date(p.date + 'T00:00:00Z');
-    const m = d.getUTCMonth();
-    if (m !== lastMonth) {
-      lastMonth = m;
-      // Avoid crowding the very end
-      if (i < points.length - 2) {
-        xLabels.push(
-          `<text x="${toX(i).toFixed(1)}" y="${height - 16}" text-anchor="middle" class="axis">${monthNames[m]}</text>`
-        );
-      }
-    }
-  });
-
-  // Polyline & Area fill coordinates
-  const coords = points.map((p: { count: number }, i: number) => ({
-    x: toX(i),
-    y: toY(p.count),
-  }));
-
-  const linePath = coords
-    .map((c: { x: number; y: number }, i: number) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
-    .join(' ');
-
-  const areaPath =
-    `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} ` +
-    `L ${coords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
-
-  const dots = coords
-    .map((c: { x: number; y: number }) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.5" fill="#58a6ff" />`)
-    .join('\n  ');
-
-  return `
-<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="area-grad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.35" />
-      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.0" />
-    </linearGradient>
-  </defs>
-  <style>
-    .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
-    .sub { font: 400 13px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; }
-    .axis { font: 400 11px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; }
-  </style>
-  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#0d1117" stroke="#30363d" />
-  <text x="25" y="34" class="title">${escapeXml(data.name)}'s Contribution Activity</text>
-  <text x="${width - 25}" y="34" text-anchor="end" class="sub">${data.totalContributions} contributions in the last year</text>
-
-  <!-- Axes & Grid -->
-  ${gridLines.join('\n  ')}
-  <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="#30363d" />
-  <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - padRight}" y2="${padTop + plotH}" stroke="#30363d" />
-  ${xLabels.join('\n  ')}
-
-  <!-- Area & Line -->
-  <path d="${areaPath}" fill="url(#area-grad)" />
-  <path d="${linePath}" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
-  ${dots}
-</svg>`.trim();
-}
-
 function calculateRank(stats: {
   totalCommits: number;
   totalPRs: number;
   totalIssues: number;
   totalStars: number;
 }) {
-  // Simple weighted score out of 100
   const score =
     Math.min(stats.totalCommits / 1000, 1) * 45 +
     Math.min(stats.totalPRs / 50, 1) * 20 +
@@ -317,7 +145,7 @@ function calculateRank(stats: {
   else if (score >= 40) grade = 'B+';
   else if (score >= 25) grade = 'B';
 
-  return { grade, score: Math.min(Math.max(score, 5), 100) };
+  return { grade, score: Math.min(Math.max(score, 8), 100) };
 }
 
 function buildStatsSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
@@ -357,10 +185,10 @@ function buildStatsSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
   const rows = stats
     .map(
       (s, i) => `
-    <g class="stagger" style="animation-delay: ${250 + i * 120}ms" transform="translate(25, ${72 + i * 26})">
+    <g transform="translate(25, ${72 + i * 26})">
       <svg x="0" y="-12" width="16" height="16" viewBox="0 0 16 16" fill="#58a6ff">${s.icon}</svg>
       <text x="26" y="0" class="label">${s.label}:</text>
-      <text x="215" y="0" class="value" text-anchor="end">${s.value.toLocaleString()}</text>
+      <text x="245" y="0" class="value" text-anchor="end">${s.value.toLocaleString()}</text>
     </g>`
     )
     .join('\n');
@@ -373,29 +201,187 @@ function buildStatsSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
     .value { font: 700 13.5px 'Segoe UI', Ubuntu, Sans-Serif; fill: #e6edf3; }
     .rank-text { font: 800 24px 'Segoe UI', Ubuntu, Sans-Serif; fill: #e6edf3; }
     .rank-sub { font: 600 10px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; letter-spacing: 0.8px; }
-    .stagger { opacity: 0; animation: fadeIn 0.4s ease-in-out forwards; }
-    .rank-circle {
-      stroke-dasharray: ${circumference.toFixed(1)};
-      stroke-dashoffset: ${circumference.toFixed(1)};
-      animation: rankAnim 1s ease-out forwards;
-      transform: rotate(-90deg);
-      transform-origin: center;
-    }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes rankAnim { to { stroke-dashoffset: ${dashOffset.toFixed(1)}; } }
   </style>
   <rect x="0.5" y="0.5" width="449" height="214" rx="8" fill="#0d1117" stroke="#30363d" />
   <text x="25" y="36" class="title">${escapeXml(data.name)}'s GitHub Stats</text>
 
   ${rows}
 
-  <!-- Rank Ring -->
-  <g transform="translate(355, 118)">
+  <!-- Static Rank Ring (renders reliably in GitHub camo) -->
+  <g transform="translate(360, 118)">
     <circle cx="0" cy="0" r="${radius}" fill="none" stroke="#21262d" stroke-width="6" />
-    <circle cx="0" cy="0" r="${radius}" fill="none" stroke="#58a6ff" stroke-width="6" stroke-linecap="round" class="rank-circle" />
+    <circle
+      cx="0" cy="0" r="${radius}" fill="none" stroke="#58a6ff" stroke-width="6"
+      stroke-linecap="round"
+      stroke-dasharray="${circumference.toFixed(1)}"
+      stroke-dashoffset="${dashOffset.toFixed(1)}"
+      transform="rotate(-90)"
+    />
     <text x="0" y="6" text-anchor="middle" class="rank-text">${grade}</text>
     <text x="0" y="23" text-anchor="middle" class="rank-sub">RANK</text>
   </g>
+</svg>`.trim();
+}
+
+function buildLanguagesSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
+  const width = 450;
+  const paddingX = 25;
+  const barWidth = width - paddingX * 2;
+  const barY = 58;
+  const barHeight = 10;
+
+  let currentX = paddingX;
+  const barSegments: string[] = [];
+  data.topLanguages.forEach((lang) => {
+    const segWidth = Math.max((lang.percent / 100) * barWidth, 2);
+    barSegments.push(
+      `<rect x="${currentX.toFixed(1)}" y="${barY}" width="${segWidth.toFixed(1)}" height="${barHeight}" fill="${lang.color}" />`
+    );
+    currentX += segWidth;
+  });
+
+  const legendItems = data.topLanguages.map((lang, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const x = paddingX + col * 205;
+    const y = 96 + row * 28;
+    return `
+      <circle cx="${x + 5}" cy="${y - 4}" r="5" fill="${lang.color}" />
+      <text x="${x + 18}" y="${y}" class="lang">${escapeXml(lang.name)} <tspan class="pct">${lang.percent.toFixed(1)}%</tspan></text>
+    `;
+  });
+
+  const rows = Math.ceil(data.topLanguages.length / 2);
+  const height = 96 + rows * 28 + 16;
+
+  return `
+<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <clipPath id="bar-clip">
+      <rect x="${paddingX}" y="${barY}" width="${barWidth}" height="${barHeight}" rx="5" />
+    </clipPath>
+  </defs>
+  <style>
+    .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
+    .lang { font: 500 13px 'Segoe UI', Ubuntu, Sans-Serif; fill: #c9d1d9; }
+    .pct { font: 400 12px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; }
+  </style>
+  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#0d1117" stroke="#30363d" />
+  <text x="${paddingX}" y="38" class="title">Top Languages</text>
+  <g clip-path="url(#bar-clip)">
+    ${barSegments.join('\n    ')}
+  </g>
+  ${legendItems.join('\n  ')}
+</svg>`.trim();
+}
+
+function buildGraphSvg(data: Awaited<ReturnType<typeof fetchGitHubData>>) {
+  const width = 820;
+  const height = 290;
+  const padLeft = 55;
+  const padRight = 30;
+  const padTop = 62;
+  const padBottom = 50;
+
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const points = data.weeklyPoints;
+  const rawMax = Math.max(...points.map((p: { count: number }) => p.count), 4);
+  const yMax = Math.ceil(rawMax / 4) * 4;
+
+  const toX = (i: number) => padLeft + (i / Math.max(points.length - 1, 1)) * plotW;
+  const toY = (val: number) => padTop + plotH - (val / yMax) * plotH;
+
+  // Horizontal gridlines & Y-axis labels
+  const hGridLines: string[] = [];
+  for (let i = 0; i <= 4; i++) {
+    const val = (yMax / 4) * i;
+    const y = toY(val);
+    hGridLines.push(
+      `<line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${width - padRight}" y2="${y.toFixed(1)}" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3" />`,
+      `<text x="${padLeft - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="axis">${Math.round(val)}</text>`
+    );
+  }
+
+  // Vertical month gridlines & X-axis labels (with min 38px gap to prevent "Dedan" overlap)
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const vGridLines: string[] = [];
+  const xLabels: string[] = [];
+  let lastMonth = -1;
+  let lastLabelX = -100;
+
+  points.forEach((p: { date: string }, i: number) => {
+    const d = new Date(p.date + 'T00:00:00Z');
+    const m = d.getUTCMonth();
+    const x = toX(i);
+
+    if (m !== lastMonth) {
+      lastMonth = m;
+      if (x - lastLabelX >= 38 && i < points.length - 1) {
+        lastLabelX = x;
+        vGridLines.push(
+          `<line x1="${x.toFixed(1)}" y1="${padTop}" x2="${x.toFixed(1)}" y2="${padTop + plotH}" stroke="#21262d" stroke-width="1" stroke-dasharray="3,3" />`
+        );
+        xLabels.push(
+          `<line x1="${x.toFixed(1)}" y1="${padTop + plotH}" x2="${x.toFixed(1)}" y2="${padTop + plotH + 5}" stroke="#30363d" />`,
+          `<text x="${x.toFixed(1)}" y="${padTop + plotH + 18}" text-anchor="middle" class="axis">${monthNames[m]}</text>`
+        );
+      }
+    }
+  });
+
+  const coords = points.map((p: { count: number }, i: number) => ({
+    x: toX(i),
+    y: toY(p.count),
+  }));
+
+  const linePath = coords
+    .map((c: { x: number; y: number }, i: number) => `${i === 0 ? 'M' : 'L'} ${c.x.toFixed(1)} ${c.y.toFixed(1)}`)
+    .join(' ');
+
+  const areaPath =
+    `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} ` +
+    `L ${coords[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+  const dots = coords
+    .map((c: { x: number; y: number }) => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2.8" fill="#58a6ff" stroke="#0d1117" stroke-width="1" />`)
+    .join('\n  ');
+
+  return `
+<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="area-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0.0" />
+    </linearGradient>
+  </defs>
+  <style>
+    .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; fill: #58a6ff; }
+    .sub { font: 400 13px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; }
+    .axis { font: 400 11px 'Segoe UI', Ubuntu, Sans-Serif; fill: #8b949e; }
+    .axis-title { font: 500 10px 'Segoe UI', Ubuntu, Sans-Serif; fill: #6e7681; }
+  </style>
+  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8" fill="#0d1117" stroke="#30363d" />
+  <text x="25" y="32" class="title">${escapeXml(data.name)}'s Contribution Activity</text>
+  <text x="${width - 25}" y="32" text-anchor="end" class="sub">${data.totalContributions} weekly contributions (last 52 weeks)</text>
+
+  <!-- Full XY Grid -->
+  ${vGridLines.join('\n  ')}
+  ${hGridLines.join('\n  ')}
+
+  <!-- Axes -->
+  <line x1="${padLeft}" y1="${padTop}" x2="${padLeft}" y2="${padTop + plotH}" stroke="#30363d" stroke-width="1.2" />
+  <line x1="${padLeft}" y1="${padTop + plotH}" x2="${width - padRight}" y2="${padTop + plotH}" stroke="#30363d" stroke-width="1.2" />
+  ${xLabels.join('\n  ')}
+
+  <!-- Y-Axis Label -->
+  <text x="16" y="${padTop + plotH / 2}" text-anchor="middle" class="axis-title" transform="rotate(-90 16 ${padTop + plotH / 2})">Contributions / Week</text>
+
+  <!-- Area, Line & Points -->
+  <path d="${areaPath}" fill="url(#area-grad)" />
+  <path d="${linePath}" fill="none" stroke="#58a6ff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
+  ${dots}
 </svg>`.trim();
 }
 
