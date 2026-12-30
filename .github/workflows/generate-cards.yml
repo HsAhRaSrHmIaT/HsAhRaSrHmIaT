@@ -26,7 +26,7 @@ jobs:
 
       - name: Generate SVGs
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GH_PAT }}
           GITHUB_USERNAME: hsahrasrhmiat
         run: npx -y tsx .github/scripts/generate.ts
 
